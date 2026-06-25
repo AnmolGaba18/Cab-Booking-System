@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Smart Cab Dispatch Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+background:#eef2f6;
+}
+
+.sidebar{
+
+position:absolute;
+left:0;
+top:0;
+width:380px;
+height:100vh;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+
+}
+
+.sidebar h2{
+margin-top:0;
+}
+
+.sidebar input,
+.sidebar select{
+
+width:100%;
+padding:9px;
+margin-top:8px;
+border:none;
+border-radius:6px;
+
+}
+
+.sidebar button{
+
+width:100%;
+padding:10px;
+margin-top:10px;
+background:#1976d2;
+border:none;
+color:white;
+border-radius:6px;
+cursor:pointer;
+
+}
+
+.sidebar button:hover{
+background:#2196f3;
+}
+
+.output{
+
+margin-top:15px;
+background:white;
+color:black;
+padding:12px;
+border-radius:6px;
+
+}
+
+.history{
+
+margin-top:15px;
+background:white;
+color:black;
+padding:10px;
+border-radius:6px;
+max-height:200px;
+overflow:auto;
+
+}
+
+#map{
+
+margin-left:400px;
+height:100vh;
+
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+
+<h2>Cab Dispatch Panel</h2>
+
+<label>User Name</label>
+<input id="username">
+
+<button onclick="addUser()">Add User</button>
+
+<label>Driver Name</label>
+<input id="drivername">
+
+<button onclick="addDriver()">Add Driver</button>
+
+<label>Select Location Mode</label>
+
+<select id="mode">
+
+<option value="pickup">Pickup Location</option>
+<option value="drop">Drop Location</option>
+<option value="driver">Driver Location</option>
+
+</select>
+
+<button onclick="findNearestDriver()">
+Find Nearest Driver
+</button>
+
+<button onclick="loadHistory()">
+Load Ride History
+</button>
+
+<div class="output" id="resultBox">
+Select pickup → drop → driver location
+</div>
+
+<div class="history" id="historyBox">
+Ride history appears here
+</div>
+
+</div>
+
+<div id="map"></div>
+
+<script>
+
+let map=L.map('map').setView([30.3165,78.0322],13);
+
+L.tileLayer(
+'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+).addTo(map);
+
+
+/* ICONS */
+
+const userIcon=L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/1077/1077012.png",
+iconSize:[32,32]
+});
+
+const carIcon=L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/744/744465.png",
+iconSize:[40,40]
+});
+
+const pickupIcon=L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/684/684908.png",
+iconSize:[30,30]
+});
+
+const dropIcon=L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/149/149059.png",
+iconSize:[30,30]
+});
+
+
+let pickupLat=null;
+let pickupLng=null;
+
+let dropLat=null;
+let dropLng=null;
+
+let driverLat=null;
+let driverLng=null;
+
+
+let pickupMarker=null;
+let dropMarker=null;
+let driverMarker=null;
+let userMarker=null;
+
+let routeLine=null;
+
+
+/* LOAD EXISTING DATA FROM DB */
+
+window.onload=function(){
+
+fetch("/driver/all")
+.then(res=>res.json())
+.then(drivers=>{
+
+drivers.forEach(d=>{
+
+L.marker(
+[d.latitude,d.longitude],
+{icon:carIcon}
+)
+.addTo(map)
+.bindPopup("Driver: "+d.name);
+
+});
+
+});
+
+
+fetch("/user/all")
+.then(res=>res.json())
+.then(users=>{
+
+users.forEach(u=>{
+
+L.marker(
+[u.latitude,u.longitude],
+{icon:userIcon}
+)
+.addTo(map)
+.bindPopup("User: "+u.name);
+
+});
+
+});
+
+};
+
+
+/* MAP CLICK HANDLER */
+
+map.on("click",function(e){
+
+let mode=document.getElementById("mode").value;
+
+if(mode==="pickup"){
+
+pickupLat=e.latlng.lat;
+pickupLng=e.latlng.lng;
+
+if(pickupMarker)
+map.removeLayer(pickupMarker);
+
+pickupMarker=L.marker(
+[pickupLat,pickupLng],
+{icon:pickupIcon}
+).addTo(map)
+.bindPopup("Pickup Selected")
+.openPopup();
+
+}
+
+
+else if(mode==="drop"){
+
+dropLat=e.latlng.lat;
+dropLng=e.latlng.lng;
+
+if(dropMarker)
+map.removeLayer(dropMarker);
+
+dropMarker=L.marker(
+[dropLat,dropLng],
+{icon:dropIcon}
+).addTo(map)
+.bindPopup("Drop Selected")
+.openPopup();
+
+drawRoute();
+
+}
+
+
+else if(mode==="driver"){
+
+driverLat=e.latlng.lat;
+driverLng=e.latlng.lng;
+
+if(driverMarker)
+map.removeLayer(driverMarker);
+
+driverMarker=L.marker(
+[driverLat,driverLng],
+{icon:carIcon}
+).addTo(map)
+.bindPopup("Driver Selected")
+.openPopup();
+
+}
+
+});
+
+
+/* DRAW ROUTE LINE */
+
+function drawRoute(){
+
+if(routeLine)
+map.removeLayer(routeLine);
+
+routeLine=L.polyline([
+[pickupLat,pickupLng],
+[dropLat,dropLng]
+],{
+color:"blue",
+weight:4
+}).addTo(map);
+
+}
+
+
+/* ADD USER */
+
+function addUser(){
+
+if(!pickupLat){
+alert("Select pickup first");
+return;
+}
+
+let name=document.getElementById("username").value;
+
+fetch("/user/add?name="+name+
+"&lat="+pickupLat+
+"&lng="+pickupLng)
+
+.then(res=>res.json())
+
+.then(data=>{
+
+userMarker=L.marker(
+[pickupLat,pickupLng],
+{icon:userIcon}
+).addTo(map);
+
+document.getElementById("resultBox").innerHTML=
+"User Added ID="+data.id;
+
+});
+
+}
+
+
+/* ADD DRIVER */
+
+function addDriver(){
+
+if(!driverLat){
+alert("Select driver location first");
+return;
+}
+
+let name=document.getElementById("drivername").value;
+
+fetch("/driver/add?name="+name+
+"&lat="+driverLat+
+"&lng="+driverLng)
+
+.then(res=>res.json())
+
+.then(data=>{
+
+document.getElementById("resultBox").innerHTML=
+"Driver Added ID="+data.id;
+
+});
+
+}
+
+
+/* FIND NEAREST DRIVER */
+
+function findNearestDriver(){
+
+if(!pickupLat || !dropLat){
+alert("Select pickup & drop first");
+return;
+}
+
+fetch("/ride/nearest-driver?lat="+pickupLat+
+"&lng="+pickupLng)
+
+.then(res=>res.json())
+
+.then(driver=>{
+
+if(driverMarker)
+map.removeLayer(driverMarker);
+
+driverMarker=L.marker(
+[driver.latitude,driver.longitude],
+{icon:carIcon}
+).addTo(map)
+.bindPopup("Nearest Driver")
+.openPopup();
+
+
+fetch("/ride/request?userId=1"+
+"&pickupLat="+pickupLat+
+"&pickupLng="+pickupLng+
+"&dropLat="+dropLat+
+"&dropLng="+dropLng)
+
+.then(res=>res.json())
+
+.then(ride=>{
+
+document.getElementById("resultBox").innerHTML=
+
+"Distance: "+ride.distance.toFixed(2)+" km<br>"+
+
+"Fare: Rs "+ride.fare.toFixed(2)+"<br>"+
+
+"ETA: "+ride.eta.toFixed(2)+" minutes<br>"+
+
+"Status: "+ride.status;
+
+});
+
+});
+
+}
+
+
+/* LOAD RIDE HISTORY */
+
+function loadHistory(){
+
+fetch("/ride/all")
+.then(res=>res.json())
+.then(rides=>{
+
+let html="";
+
+rides.forEach(r=>{
+
+html+=
+"Ride "+r.id+
+" | Fare: "+r.fare+
+" | Distance: "+r.distance+" km<br>";
+
+});
+
+document.getElementById("historyBox").innerHTML=html;
+
+});
+
+}
+
+</script>
+
+</body>
+</html>

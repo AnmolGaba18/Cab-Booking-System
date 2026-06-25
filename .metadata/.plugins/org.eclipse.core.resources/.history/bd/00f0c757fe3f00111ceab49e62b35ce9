@@ -1,0 +1,136 @@
+package cabbooking.service;
+
+import cabbooking.model.Driver;
+import cabbooking.model.Ride;
+import cabbooking.model.RideStatus;
+import cabbooking.model.User;
+import cabbooking.repository.DriverRepository;
+import cabbooking.repository.RideRepository;
+import cabbooking.repository.UserRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    private final DriverRepository driverRepository;
+    private final RideRepository rideRepository;
+    private final UserRepository userRepository;
+
+    public RideService(DriverRepository driverRepository,
+                       RideRepository rideRepository,
+                       UserRepository userRepository) {
+
+        this.driverRepository = driverRepository;
+        this.rideRepository = rideRepository;
+        this.userRepository = userRepository;
+    }
+
+    // Request Ride
+    public Ride requestRide(Long userId) {
+
+        Ride ride = new Ride();
+        ride.setUserId(userId);
+        ride.setStatus(RideStatus.REQUESTED);
+
+        return rideRepository.save(ride);
+    }
+
+    // Assign nearest driver
+    public Ride assignDriver(Long rideId) {
+
+        Ride ride = rideRepository.findById(rideId).orElse(null);
+
+        if (ride == null) return null;
+
+        User user = userRepository.findById(ride.getUserId()).orElse(null);
+
+        if (user == null) return null;
+
+        List<Driver> drivers = driverRepository.findByAvailableTrue();
+
+        if (drivers.isEmpty()) return null;
+
+        Driver nearestDriver = findNearestDriver(user, drivers);
+
+        nearestDriver.setAvailable(false);
+        driverRepository.save(nearestDriver);
+
+        ride.setDriverId(nearestDriver.getId());
+        ride.setStatus(RideStatus.ASSIGNED);
+
+        return rideRepository.save(ride);
+    }
+
+    // Start ride
+    public Ride startRide(Long rideId) {
+
+        Ride ride = rideRepository.findById(rideId).orElse(null);
+
+        if (ride == null) return null;
+
+        ride.setStatus(RideStatus.STARTED);
+
+        return rideRepository.save(ride);
+    }
+
+    // Complete ride
+    public Ride completeRide(Long rideId) {
+
+        Ride ride = rideRepository.findById(rideId).orElse(null);
+
+        if (ride == null) return null;
+
+        Driver driver = driverRepository.findById(ride.getDriverId()).orElse(null);
+
+        if (driver != null) {
+            driver.setAvailable(true);
+            driverRepository.save(driver);
+        }
+
+        ride.setStatus(RideStatus.COMPLETED);
+
+        return rideRepository.save(ride);
+    }
+
+    private Driver findNearestDriver(User user, List<Driver> drivers) {
+
+        Driver nearest = drivers.get(0);
+
+        double minDistance =
+                calculateDistance(user.getLatitude(),
+                        user.getLongitude(),
+                        nearest.getLatitude(),
+                        nearest.getLongitude());
+
+        for (Driver driver : drivers) {
+
+            double distance =
+                    calculateDistance(user.getLatitude(),
+                            user.getLongitude(),
+                            driver.getLatitude(),
+                            driver.getLongitude());
+
+            if (distance < minDistance) {
+
+                minDistance = distance;
+                nearest = driver;
+            }
+        }
+
+        return nearest;
+    }
+
+    private double calculateDistance(double lat1,
+                                     double lon1,
+                                     double lat2,
+                                     double lon2) {
+
+        return Math.sqrt(
+                Math.pow(lat2 - lat1, 2)
+                        +
+                Math.pow(lon2 - lon1, 2)
+        );
+    }
+}

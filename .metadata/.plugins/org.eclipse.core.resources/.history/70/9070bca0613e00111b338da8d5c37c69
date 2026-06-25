@@ -1,0 +1,21 @@
+package cabbooking.controller;
+
+import cabbooking.model.Ride;
+import cabbooking.service.RideService;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/rides")
+public class RideController {
+
+    private final RideService rideService;
+
+    public RideController(RideService rideService) {
+        this.rideService = rideService;
+    }
+
+    @PostMapping("/request/{userId}")
+    public Ride requestRide(@PathVariable Long userId) {
+        return rideService.assignDriver(userId);
+    }
+}

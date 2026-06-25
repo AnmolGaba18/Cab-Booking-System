@@ -1,0 +1,5 @@
+package cabbooking.repository;
+
+public class UserRepository {
+
+}

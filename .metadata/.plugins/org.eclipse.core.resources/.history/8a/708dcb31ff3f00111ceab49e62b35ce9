@@ -1,0 +1,34 @@
+package cabbooking.controller;
+
+import cabbooking.model.Driver;
+import cabbooking.model.Ride;
+import cabbooking.service.RideService;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/ride")
+public class RideController {
+
+    private final RideService rideService;
+
+    public RideController(RideService rideService) {
+        this.rideService = rideService;
+    }
+
+    @PostMapping("/request")
+    public Ride requestRide(
+            @RequestParam Long userId,
+            @RequestParam double lat,
+            @RequestParam double lng) {
+
+        return rideService.requestRide(userId, lat, lng);
+    }
+
+    @GetMapping("/nearest-driver")
+    public Driver getNearestDriver(
+            @RequestParam double lat,
+            @RequestParam double lng) {
+
+        return rideService.findNearestDriver(lat, lng);
+    }
+}

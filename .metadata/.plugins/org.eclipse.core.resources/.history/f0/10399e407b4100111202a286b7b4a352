@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Smart Cab Dispatch Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+background:#f5f7fa;
+}
+
+.sidebar{
+
+position:absolute;
+left:0;
+top:0;
+width:350px;
+height:100vh;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+
+}
+
+.sidebar h2{
+
+margin-top:0;
+font-weight:600;
+
+}
+
+.sidebar label{
+
+font-size:13px;
+margin-top:12px;
+display:block;
+
+}
+
+.sidebar input{
+
+width:100%;
+padding:9px;
+margin-top:4px;
+border:none;
+border-radius:6px;
+
+}
+
+.sidebar button{
+
+width:100%;
+padding:10px;
+margin-top:10px;
+background:#1976d2;
+border:none;
+color:white;
+border-radius:6px;
+cursor:pointer;
+
+}
+
+.sidebar button:hover{
+
+background:#1e88e5;
+
+}
+
+.status-box{
+
+margin-top:18px;
+background:white;
+color:black;
+padding:12px;
+border-radius:6px;
+font-size:14px;
+
+}
+
+#map{
+
+margin-left:370px;
+height:100vh;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="sidebar">
+
+<h2>Cab Dispatch Panel</h2>
+
+<label>User Name</label>
+<input id="username">
+
+<label>Pickup Latitude</label>
+<input id="pickupLat">
+
+<label>Pickup Longitude</label>
+<input id="pickupLng">
+
+<label>Drop Latitude</label>
+<input id="dropLat">
+
+<label>Drop Longitude</label>
+<input id="dropLng">
+
+<button onclick="addUser()">
+Add User
+</button>
+
+
+<label>Driver Name</label>
+<input id="drivername">
+
+<label>Driver Latitude</label>
+<input id="driverLat">
+
+<label>Driver Longitude</label>
+<input id="driverLng">
+
+<button onclick="addDriver()">
+Add Driver
+</button>
+
+
+<button onclick="findNearestDriver()">
+Find Nearest Driver
+</button>
+
+
+<div class="status-box"
+id="resultBox">
+
+Select pickup & drop location from map or manually enter coordinates.
+
+</div>
+
+</div>
+
+
+<div id="map"></div>
+
+
+<script>
+
+
+let map = L.map('map')
+.setView([30.3165,78.0322],13);
+
+
+L.tileLayer(
+'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+).addTo(map);
+
+
+
+let pickupMarker;
+let dropMarker;
+let driverMarker;
+
+
+let clickStage = 1;
+
+
+
+map.on("click",function(e){
+
+if(clickStage===1){
+
+document.getElementById("pickupLat").value
+= e.latlng.lat;
+
+document.getElementById("pickupLng").value
+= e.latlng.lng;
+
+if(pickupMarker)
+map.removeLayer(pickupMarker);
+
+pickupMarker =
+L.marker([e.latlng.lat,e.latlng.lng])
+.addTo(map)
+.bindPopup("Pickup Location")
+.openPopup();
+
+clickStage=2;
+
+document.getElementById("resultBox").innerHTML
+="Pickup selected. Select drop location.";
+
+}
+else{
+
+document.getElementById("dropLat").value
+= e.latlng.lat;
+
+document.getElementById("dropLng").value
+= e.latlng.lng;
+
+if(dropMarker)
+map.removeLayer(dropMarker);
+
+dropMarker =
+L.marker([e.latlng.lat,e.latlng.lng])
+.addTo(map)
+.bindPopup("Drop Location")
+.openPopup();
+
+clickStage=1;
+
+document.getElementById("resultBox").innerHTML
+="Drop selected. Now find nearest driver.";
+
+}
+
+});
+
+
+
+function addUser(){
+
+let name =
+document.getElementById("username").value;
+
+let lat =
+document.getElementById("pickupLat").value;
+
+let lng =
+document.getElementById("pickupLng").value;
+
+
+fetch("/user/add?name="+name+
+"&lat="+lat+
+"&lng="+lng)
+
+.then(res=>res.json())
+
+.then(data=>{
+
+document.getElementById("resultBox").innerHTML
+="User added successfully. ID = "+data.id;
+
+});
+
+}
+
+
+
+function addDriver(){
+
+let name =
+document.getElementById("drivername").value;
+
+let lat =
+document.getElementById("driverLat").value;
+
+let lng =
+document.getElementById("driverLng").value;
+
+
+fetch("/driver/add?name="+name+
+"&lat="+lat+
+"&lng="+lng)
+
+.then(res=>res.json())
+
+.then(data=>{
+
+document.getElementById("resultBox").innerHTML
+="Driver added successfully. ID = "+data.id;
+
+});
+
+}
+
+
+
+function findNearestDriver(){
+
+let pickupLat =
+document.getElementById("pickupLat").value;
+
+let pickupLng =
+document.getElementById("pickupLng").value;
+
+let dropLat =
+document.getElementById("dropLat").value;
+
+let dropLng =
+document.getElementById("dropLng").value;
+
+
+
+fetch("/ride/nearest-driver?lat="+pickupLat+
+"&lng="+pickupLng)
+
+.then(res=>res.json())
+
+.then(driver=>{
+
+
+if(driverMarker)
+map.removeLayer(driverMarker);
+
+
+driverMarker =
+L.marker([driver.latitude,driver.longitude])
+.addTo(map)
+.bindPopup("Nearest Driver")
+.openPopup();
+
+
+
+fetch("/ride/request?userId=1"+
+"&pickupLat="+pickupLat+
+"&pickupLng="+pickupLng+
+"&dropLat="+dropLat+
+"&dropLng="+dropLng)
+
+.then(res=>res.json())
+
+.then(ride=>{
+
+
+document.getElementById("resultBox").innerHTML=
+
+"Nearest Driver Assigned<br><br>"+
+
+"User ID: "+ride.user.id+
+
+"<br>Driver ID: "+ride.driver.id+
+
+"<br>Distance: "+ride.distance.toFixed(2)+" km"+
+
+"<br>Fare: Rs "+ride.fare.toFixed(2)+
+
+"<br>ETA: "+ride.eta.toFixed(2)+" minutes"+
+
+"<br>Status: "+ride.status;
+
+
+});
+
+
+});
+
+}
+
+
+
+</script>
+
+</body>
+</html>

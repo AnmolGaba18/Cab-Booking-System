@@ -1,0 +1,58 @@
+package cabbooking.controller;
+
+import cabbooking.model.Ride;
+import cabbooking.repository.RideRepository;
+import cabbooking.service.RideService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/rides")
+public class RideController {
+
+    private final RideService rideService;
+    private final RideRepository rideRepository;
+
+    public RideController(RideService rideService,
+                          RideRepository rideRepository) {
+
+        this.rideService = rideService;
+        this.rideRepository = rideRepository;
+    }
+
+    // Step 1: Request ride
+    @PostMapping("/request/{userId}")
+    public Ride requestRide(@PathVariable Long userId) {
+
+        return rideService.requestRide(userId);
+    }
+
+    // Step 2: Assign driver
+    @PostMapping("/assign/{rideId}")
+    public Ride assignDriver(@PathVariable Long rideId) {
+
+        return rideService.assignDriver(rideId);
+    }
+
+    // Step 3: Start ride
+    @PostMapping("/start/{rideId}")
+    public Ride startRide(@PathVariable Long rideId) {
+
+        return rideService.startRide(rideId);
+    }
+
+    // Step 4: Complete ride
+    @PostMapping("/complete/{rideId}")
+    public Ride completeRide(@PathVariable Long rideId) {
+
+        return rideService.completeRide(rideId);
+    }
+
+    // View all rides
+    @GetMapping("/all")
+    public List<Ride> getAllRides() {
+
+        return rideRepository.findAll();
+    }
+}

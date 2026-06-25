@@ -1,0 +1,61 @@
+package cabbooking.model;
+
+import jakarta.persistence.*;
+
+@Entity
+public class Ride {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private Long userId;
+    private Long driverId;
+
+    private double pickupLat;
+    private double pickupLng;
+
+    private double fare;
+
+    @Enumerated(EnumType.STRING)
+    private RideStatus status;
+
+    public Ride() {}
+
+    public Ride(Long userId,
+                double pickupLat,
+                double pickupLng,
+                RideStatus status) {
+
+        this.userId = userId;
+        this.pickupLat = pickupLat;
+        this.pickupLng = pickupLng;
+        this.status = status;
+    }
+
+    public Long getId() { return id; }
+
+    public Long getUserId() { return userId; }
+
+    public Long getDriverId() { return driverId; }
+
+    public double getPickupLat() { return pickupLat; }
+
+    public double getPickupLng() { return pickupLng; }
+
+    public double getFare() { return fare; }
+
+    public RideStatus getStatus() { return status; }
+
+    public void setDriverId(Long driverId) {
+        this.driverId = driverId;
+    }
+
+    public void setFare(double fare) {
+        this.fare = fare;
+    }
+
+    public void setStatus(RideStatus status) {
+        this.status = status;
+    }
+}

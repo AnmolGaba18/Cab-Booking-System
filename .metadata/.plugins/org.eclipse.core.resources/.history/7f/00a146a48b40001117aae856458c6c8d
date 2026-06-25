@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Smart Motorcycle Dispatch Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+display:flex;
+height:100vh;
+}
+
+.sidebar{
+width:300px;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+}
+
+.sidebar input{
+width:95%;
+padding:7px;
+margin:6px 0;
+border:none;
+border-radius:6px;
+}
+
+.sidebar button{
+width:100%;
+padding:9px;
+margin-top:8px;
+border:none;
+background:#1565c0;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+
+.sidebar button:hover{
+background:#1e88e5;
+}
+
+.main{
+flex:1;
+display:flex;
+flex-direction:column;
+}
+
+header{
+background:#0d47a1;
+color:white;
+padding:15px;
+text-align:center;
+font-size:22px;
+}
+
+#map{
+flex:1;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<!-- LEFT PANEL -->
+
+<div class="sidebar">
+
+<h2>🚗 Driver Control Panel</h2>
+
+<h4>Add Driver</h4>
+
+<input id="driverName" placeholder="Driver Name">
+<input id="driverLat" placeholder="Latitude">
+<input id="driverLng" placeholder="Longitude">
+
+<button onclick="enableDriverSelection()">Set Driver Location From Map</button>
+<button onclick="addDriver()">Add Driver</button>
+
+
+<h4>Add User</h4>
+
+<input id="userId" placeholder="User ID">
+
+<button onclick="addUser()">Add User</button>
+
+
+<h4>Request Ride</h4>
+
+<input id="rideUserId" placeholder="User ID">
+<input id="pickupLat" placeholder="Pickup Latitude">
+<input id="pickupLng" placeholder="Pickup Longitude">
+
+<button onclick="enablePickupSelection()">Set Pickup Location From Map</button>
+<button onclick="findNearestDriver()">Find Nearest Driver</button>
+<button onclick="requestRide()">Request Ride</button>
+
+</div>
+
+
+<!-- MAP AREA -->
+
+<div class="main">
+
+<header>
+🚖 Smart Dispatch System
+</header>
+
+<div id="map"></div>
+
+</div>
+
+
+<script>
+
+
+// INITIALIZE MAP
+
+let map = L.map('map').setView([30.3165,78.0322],13);
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+maxZoom:19
+}).addTo(map);
+
+
+// ICONS
+
+// NORMAL DRIVER CAR
+
+let bikeIcon = L.icon({
+iconUrl:'https://cdn-icons-png.flaticon.com/512/743/743131.png',
+iconSize:[40,40]
+});
+
+
+// HIGHLIGHTED NEAREST DRIVER
+
+let highlightedBikeIcon = L.icon({
+iconUrl:'https://cdn-icons-png.flaticon.com/512/744/744465.png',
+iconSize:[50,50]
+});
+
+
+// USER LOCATION PIN
+
+let userIcon = L.icon({
+iconUrl:'https://cdn-icons-png.flaticon.com/512/684/684908.png',
+iconSize:[40,40]
+});
+
+
+// VARIABLES
+
+let driverMarkers = {};
+let routeLine = null;
+
+let selectingDriverLocation = false;
+let selectingPickupLocation = false;
+
+
+// MAP CLICK HANDLER
+
+map.on('click', function(e){
+
+if(selectingDriverLocation){
+
+driverLat.value = e.latlng.lat;
+driverLng.value = e.latlng.lng;
+
+selectingDriverLocation = false;
+
+alert("Driver location selected ✅");
+
+}
+
+else if(selectingPickupLocation){
+
+pickupLat.value = e.latlng.lat;
+pickupLng.value = e.latlng.lng;
+
+selectingPickupLocation = false;
+
+alert("Pickup location selected ✅");
+
+}
+
+});
+
+
+// ENABLE DRIVER LOCATION SELECTION
+
+function enableDriverSelection(){
+
+selectingDriverLocation = true;
+selectingPickupLocation = false;
+
+alert("Click map to set DRIVER location");
+
+}
+
+
+// ENABLE PICKUP LOCATION SELECTION
+
+function enablePickupSelection(){
+
+selectingPickupLocation = true;
+selectingDriverLocation = false;
+
+alert("Click map to set PICKUP location");
+
+}
+
+
+// LOAD DRIVERS FROM DATABASE
+
+function loadDrivers(){
+
+fetch("/driver/all")
+
+.then(res=>res.json())
+
+.then(drivers=>{
+
+drivers.forEach(driver=>{
+
+let marker = L.marker(
+[driver.latitude,driver.longitude],
+{icon:bikeIcon}
+).addTo(map);
+
+marker.bindPopup("Driver: " + driver.name);
+
+driverMarkers[driver.id] = marker;
+
+});
+
+});
+
+}
+
+
+// ADD DRIVER
+
+function addDriver(){
+
+fetch("/driver/add",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+
+name:driverName.value,
+latitude:driverLat.value,
+longitude:driverLng.value,
+available:true
+
+})
+
+})
+.then(()=>{
+
+alert("Driver Added ✅");
+
+location.reload();
+
+});
+
+}
+
+
+// ADD USER
+
+function addUser(){
+
+fetch("/user/add?userId="+userId.value,
+{
+method:"POST"
+})
+.then(()=>alert("User Added ✅"));
+
+}
+
+
+// FIND NEAREST DRIVER
+
+function findNearestDriver(){
+
+fetch(`/ride/nearest-driver?lat=${pickupLat.value}&lng=${pickupLng.value}`)
+
+.then(res => res.json())
+
+.then(driver => {
+
+if(!driver){
+
+alert("No available drivers ❌");
+return;
+
+}
+
+// RESET ALL ICONS
+
+Object.values(driverMarkers).forEach(marker=>{
+marker.setIcon(bikeIcon);
+});
+
+let marker = driverMarkers[driver.id];
+
+if(marker){
+
+marker.setIcon(highlightedBikeIcon);
+
+marker.bindPopup(
+"🚗 Nearest Driver: " + driver.name
+).openPopup();
+
+map.setView(
+[driver.latitude, driver.longitude],
+14
+);
+
+}
+
+});
+
+}
+
+
+// REQUEST RIDE
+
+function requestRide(){
+
+fetch(`/ride/request?userId=${rideUserId.value}&lat=${pickupLat.value}&lng=${pickupLng.value}`,
+{
+method:"POST"
+})
+
+.then(res=>res.json())
+
+.then(data=>{
+
+alert(
+"Ride Assigned ✅\nDriver ID: "
++data.driverId+
+"\nFare ₹"+data.fare
+);
+
+
+// REMOVE OLD ROUTE
+
+if(routeLine){
+map.removeLayer(routeLine);
+}
+
+
+// SHOW USER LOCATION
+
+let userMarker = L.marker(
+[pickupLat.value,pickupLng.value],
+{icon:userIcon}
+).addTo(map);
+
+userMarker.bindPopup("📍 User Pickup Location");
+
+
+// DRIVER MARKER
+
+let assignedMarker = driverMarkers[data.driverId];
+
+assignedMarker.setIcon(highlightedBikeIcon);
+
+
+// DRAW ROUTE
+
+let driverLatLng = assignedMarker.getLatLng();
+
+routeLine = L.polyline(
+[
+[driverLatLng.lat,driverLatLng.lng],
+[pickupLat.value,pickupLng.value]
+],
+{
+color:"blue",
+weight:5,
+dashArray:"6,6"
+}
+).addTo(map);
+
+
+// MOVE DRIVER
+
+animateDriver(
+assignedMarker,
+driverLatLng.lat,
+driverLatLng.lng,
+pickupLat.value,
+pickupLng.value
+);
+
+});
+
+}
+
+
+// DRIVER MOVEMENT ANIMATION
+
+function animateDriver(marker,startLat,startLng,endLat,endLng){
+
+let steps = 40;
+
+let latStep = (endLat-startLat)/steps;
+let lngStep = (endLng-startLng)/steps;
+
+let count=0;
+
+let interval=setInterval(()=>{
+
+startLat+=latStep;
+startLng+=lngStep;
+
+marker.setLatLng([startLat,startLng]);
+
+count++;
+
+if(count>=steps){
+
+clearInterval(interval);
+
+marker.bindPopup("Driver Arrived ✅").openPopup();
+
+}
+
+},100);
+
+}
+
+
+// AUTO LOAD DRIVERS
+
+loadDrivers();
+
+
+</script>
+
+</body>
+</html>

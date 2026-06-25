@@ -1,0 +1,5 @@
+package cabbooking.service;
+
+public class RideService {
+
+}

@@ -1,0 +1,28 @@
+package cabbooking.controller;
+
+import cabbooking.model.Driver;
+import cabbooking.service.DriverService;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/driver")
+public class DriverController {
+
+    private final DriverService driverService;
+
+    public DriverController(DriverService driverService){
+        this.driverService=driverService;
+    }
+
+    @PostMapping("/add")
+    public Driver addDriver(@RequestBody Driver driver){
+        return driverService.saveDriver(driver);
+    }
+
+    @GetMapping("/all")
+    public List<Driver> getDrivers(){
+        return driverService.getAllDrivers();
+    }
+}

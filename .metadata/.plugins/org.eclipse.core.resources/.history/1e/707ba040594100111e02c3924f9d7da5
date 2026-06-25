@@ -1,0 +1,42 @@
+package cabbooking.controller;
+
+import cabbooking.model.Driver;
+import cabbooking.repository.DriverRepository;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/driver")
+public class DriverController {
+
+    private final DriverRepository driverRepository;
+
+    public DriverController(DriverRepository driverRepository){
+
+        this.driverRepository=driverRepository;
+    }
+
+    @PostMapping("/add")
+    public Driver addDriver(@RequestBody Driver driver){
+
+        return driverRepository.save(driver);
+    }
+
+    @GetMapping("/all")
+    public List<Driver> getDrivers(){
+
+        return driverRepository.findAll();
+    }
+
+    @PutMapping("/status")
+    public Driver toggleAvailability(@RequestParam Long id,
+                                     @RequestParam boolean available){
+
+        Driver d=driverRepository.findById(id).get();
+
+        d.setAvailable(available);
+
+        return driverRepository.save(d);
+    }
+}

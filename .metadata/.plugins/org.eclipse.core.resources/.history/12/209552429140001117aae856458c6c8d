@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Smart Dispatch Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+display:flex;
+height:100vh;
+}
+
+.sidebar{
+width:320px;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+}
+
+.sidebar input{
+width:95%;
+padding:7px;
+margin:6px 0;
+border:none;
+border-radius:6px;
+}
+
+.sidebar button{
+width:100%;
+padding:9px;
+margin-top:8px;
+border:none;
+background:#1565c0;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+
+.sidebar button:hover{
+background:#1e88e5;
+}
+
+.card{
+background:white;
+color:black;
+padding:12px;
+border-radius:10px;
+margin-top:15px;
+}
+
+.main{
+flex:1;
+display:flex;
+flex-direction:column;
+}
+
+header{
+background:#0d47a1;
+color:white;
+padding:15px;
+text-align:center;
+font-size:22px;
+}
+
+#map{
+flex:1;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<div class="sidebar">
+
+<h2>🚗 Driver Control Panel</h2>
+
+<h4>Add Driver</h4>
+
+<input id="driverName" placeholder="Driver Name">
+<input id="driverLat" placeholder="Latitude">
+<input id="driverLng" placeholder="Longitude">
+
+<button onclick="enableDriverSelection()">Select Driver Location</button>
+<button onclick="addDriver()">Add Driver</button>
+
+
+<h4>Add User</h4>
+
+<input id="userId" placeholder="User ID">
+
+<button onclick="addUser()">Add User</button>
+
+
+<h4>Ride Request</h4>
+
+<input id="rideUserId" placeholder="User ID">
+<input id="pickupLat" placeholder="Pickup Latitude">
+<input id="pickupLng" placeholder="Pickup Longitude">
+
+<button onclick="enablePickupSelection()">Select Pickup Location</button>
+<button onclick="findNearestDriver()">Find Nearest Driver</button>
+<button onclick="requestRide()">Request Ride</button>
+
+
+<div class="card">
+
+<b>Fare Breakdown</b><br><br>
+
+Base Fare: ₹40<br>
+Distance: <span id="distance">0</span> km<br>
+Rate: ₹12/km<br><br>
+
+<b>Total Fare: ₹<span id="totalFare">0</span></b>
+
+</div>
+
+</div>
+
+
+<div class="main">
+
+<header>
+🚖 Smart Dispatch System
+</header>
+
+<div id="map"></div>
+
+</div>
+
+
+<script>
+
+
+let BASE_FARE = 40;
+let PER_KM = 12;
+
+
+let map = L.map('map').setView([30.3165,78.0322],13);
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{maxZoom:19}
+).addTo(map);
+
+
+// DRIVER ICON
+
+let carIcon = L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/3202/3202926.png",
+iconSize:[42,42],
+iconAnchor:[21,21],
+popupAnchor:[0,-20]
+});
+
+
+// USER ICON
+
+let userIcon = L.icon({
+iconUrl:"https://cdn-icons-png.flaticon.com/512/847/847969.png",
+iconSize:[45,45],
+iconAnchor:[22,44],
+popupAnchor:[0,-40]
+});
+
+let driverMarkers = {};
+let selectingDriver = false;
+let selectingPickup = false;
+let routeLine = null;
+
+
+// DISTANCE FUNCTION
+
+function calculateDistance(lat1,lng1,lat2,lng2){
+
+let R=6371;
+
+let dLat=(lat2-lat1)*Math.PI/180;
+let dLng=(lng2-lng1)*Math.PI/180;
+
+let a=
+Math.sin(dLat/2)*Math.sin(dLat/2)+
+Math.cos(lat1*Math.PI/180)*
+Math.cos(lat2*Math.PI/180)*
+Math.sin(dLng/2)*Math.sin(dLng/2);
+
+let c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+
+return R*c;
+
+}
+
+
+// MAP CLICK HANDLER
+
+map.on('click',function(e){
+
+if(selectingDriver){
+
+driverLat.value=e.latlng.lat;
+driverLng.value=e.latlng.lng;
+
+selectingDriver=false;
+
+alert("Driver location selected ✅");
+
+}
+
+else if(selectingPickup){
+
+pickupLat.value=e.latlng.lat;
+pickupLng.value=e.latlng.lng;
+
+selectingPickup=false;
+
+alert("Pickup location selected ✅");
+
+}
+
+});
+
+
+// ENABLE MAP MODES
+
+function enableDriverSelection(){
+
+selectingDriver=true;
+selectingPickup=false;
+
+}
+
+function enablePickupSelection(){
+
+selectingPickup=true;
+selectingDriver=false;
+
+}
+
+
+// LOAD DRIVERS
+
+function loadDrivers(){
+
+fetch("/driver/all")
+
+.then(res=>res.json())
+
+.then(drivers=>{
+
+drivers.forEach(driver=>{
+
+let marker=L.marker(
+[driver.latitude,driver.longitude],
+{icon:carIcon}
+).addTo(map);
+
+marker.bindPopup("Driver: "+driver.name);
+
+driverMarkers[driver.id]=marker;
+
+});
+
+});
+
+}
+
+
+// ADD DRIVER
+
+function addDriver(){
+
+fetch("/driver/add",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+
+name:driverName.value,
+latitude:driverLat.value,
+longitude:driverLng.value,
+available:true
+
+})
+
+})
+
+.then(()=>{
+
+alert("Driver Added ✅");
+location.reload();
+
+});
+
+}
+
+
+// ADD USER
+
+function addUser(){
+
+fetch("/user/add?userId="+userId.value,{
+method:"POST"
+})
+
+.then(()=>alert("User Added ✅"));
+
+}
+
+
+// FIND NEAREST DRIVER + SHOW DISTANCE + UPDATE FARE
+
+function findNearestDriver(){
+
+fetch(`/ride/nearest-driver?lat=${pickupLat.value}&lng=${pickupLng.value}`)
+
+.then(res=>res.json())
+
+.then(driver=>{
+
+if(!driver){
+
+alert("No drivers available ❌");
+return;
+
+}
+
+let distanceKM = calculateDistance(
+pickupLat.value,
+pickupLng.value,
+driver.latitude,
+driver.longitude
+);
+
+document.getElementById("distance").innerText =
+distanceKM.toFixed(2);
+
+let fare = BASE_FARE + (distanceKM * PER_KM);
+
+document.getElementById("totalFare").innerText =
+fare.toFixed(2);
+
+let marker = driverMarkers[driver.id];
+
+marker.bindPopup(
+"🚗 Nearest Driver: "+driver.name+
+"<br>Distance: "+distanceKM.toFixed(2)+" km"
+).openPopup();
+
+map.setView(
+[driver.latitude,driver.longitude],
+14
+);
+
+});
+
+}
+
+
+// REQUEST RIDE
+
+function requestRide(){
+
+fetch(`/ride/request?userId=${rideUserId.value}&lat=${pickupLat.value}&lng=${pickupLng.value}`,{
+method:"POST"
+})
+
+.then(res=>res.json())
+
+.then(data=>{
+
+alert("Ride Assigned ✅ Fare ₹"+data.fare);
+
+
+if(routeLine){
+map.removeLayer(routeLine);
+}
+
+
+// USER MARKER
+
+let userMarker=L.marker(
+[pickupLat.value,pickupLng.value],
+{icon:userIcon}
+).addTo(map);
+
+userMarker.bindPopup("📍 Pickup Location");
+
+
+// ROUTE LINE
+
+let assignedMarker=driverMarkers[data.driverId];
+
+let driverLatLng=assignedMarker.getLatLng();
+
+routeLine=L.polyline(
+[
+[driverLatLng.lat,driverLatLng.lng],
+[pickupLat.value,pickupLng.value]
+],
+{color:"blue",weight:5}
+).addTo(map);
+
+
+// DRIVER MOVEMENT
+
+animateDriver(
+assignedMarker,
+driverLatLng.lat,
+driverLatLng.lng,
+pickupLat.value,
+pickupLng.value
+);
+
+});
+
+}
+
+
+// DRIVER ANIMATION
+
+function animateDriver(marker,startLat,startLng,endLat,endLng){
+
+let steps=40;
+
+let latStep=(endLat-startLat)/steps;
+let lngStep=(endLng-startLng)/steps;
+
+let count=0;
+
+let interval=setInterval(()=>{
+
+startLat+=latStep;
+startLng+=lngStep;
+
+marker.setLatLng([startLat,startLng]);
+
+count++;
+
+if(count>=steps){
+
+clearInterval(interval);
+
+marker.bindPopup("Driver Arrived ✅").openPopup();
+
+}
+
+},100);
+
+}
+
+
+// INITIAL LOAD
+
+loadDrivers();
+
+
+</script>
+
+</body>
+</html>

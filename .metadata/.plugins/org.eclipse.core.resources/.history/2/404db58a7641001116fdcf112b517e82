@@ -1,0 +1,161 @@
+package cabbooking.service;
+
+import cabbooking.model.Driver;
+import cabbooking.model.Ride;
+import cabbooking.model.User;
+import cabbooking.repository.DriverRepository;
+import cabbooking.repository.RideRepository;
+import cabbooking.repository.UserRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+private final RideRepository rideRepo;
+private final DriverRepository driverRepo;
+private final UserRepository userRepo;
+
+public RideService(
+RideRepository rideRepo,
+DriverRepository driverRepo,
+UserRepository userRepo){
+
+this.rideRepo = rideRepo;
+this.driverRepo = driverRepo;
+this.userRepo = userRepo;
+}
+
+
+public Driver nearestDriver(double lat,double lng){
+
+List<Driver> drivers = driverRepo.findAll();
+
+Driver nearest = null;
+double minDistance = Double.MAX_VALUE;
+
+for(Driver d : drivers){
+
+if(!d.isAvailable()) continue;
+
+double dist = distance(
+lat,lng,
+d.getLatitude(),
+d.getLongitude()
+);
+
+if(dist < minDistance){
+
+minDistance = dist;
+nearest = d;
+
+}
+
+}
+
+return nearest;
+}
+
+
+public Ride requestRide(
+Long userId,
+double pickupLat,
+double pickupLng,
+double destLat,
+double destLng){
+
+User user = userRepo.findById(userId).orElseThrow();
+
+Ride ride = new Ride(
+user,
+pickupLat,
+pickupLng,
+destLat,
+destLng
+);
+
+Driver driver = nearestDriver(pickupLat,pickupLng);
+
+if(driver == null)
+throw new RuntimeException("No driver available");
+
+ride.setDriver(driver);
+
+driver.setAvailable(false);
+driverRepo.save(driver);
+
+double tripDistance = distance(
+pickupLat,
+pickupLng,
+destLat,
+destLng
+);
+
+ride.setDistance(tripDistance);
+
+double fare = 40 + (tripDistance * 12);
+ride.setFare(fare);
+
+double eta = (tripDistance / 30) * 60;
+ride.setEta(eta);
+
+ride.setStatus("ASSIGNED");
+
+return rideRepo.save(ride);
+}
+
+
+public Ride startRide(Long rideId){
+
+Ride ride = rideRepo.findById(rideId).orElseThrow();
+
+ride.setStatus("STARTED");
+
+return rideRepo.save(ride);
+}
+
+
+public Ride completeRide(Long rideId){
+
+Ride ride = rideRepo.findById(rideId).orElseThrow();
+
+ride.setStatus("COMPLETED");
+
+Driver driver = ride.getDriver();
+
+driver.setAvailable(true);
+
+driverRepo.save(driver);
+
+return rideRepo.save(ride);
+}
+
+
+private double distance(
+double lat1,
+double lon1,
+double lat2,
+double lon2){
+
+double R = 6371;
+
+double dLat = Math.toRadians(lat2-lat1);
+double dLon = Math.toRadians(lon2-lon1);
+
+double a =
+Math.sin(dLat/2)*Math.sin(dLat/2)
++
+Math.cos(Math.toRadians(lat1))
+*
+Math.cos(Math.toRadians(lat2))
+*
+Math.sin(dLon/2)*Math.sin(dLon/2);
+
+return R * 2 * Math.atan2(
+Math.sqrt(a),
+Math.sqrt(1-a)
+);
+}
+
+}

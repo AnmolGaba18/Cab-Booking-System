@@ -1,0 +1,38 @@
+package cabbooking.controller;
+
+import cabbooking.model.Ride;
+import cabbooking.service.RideService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/rides")
+public class RideController {
+
+    @Autowired
+    private RideService rideService;
+
+
+    @PostMapping("/request")
+    public Ride requestRide(
+            @RequestParam Long userId,
+            @RequestParam double pickupLat,
+            @RequestParam double pickupLng,
+            @RequestParam double dropLat,
+            @RequestParam double dropLng) {
+
+        return rideService.requestRide(
+                userId,
+                pickupLat,
+                pickupLng,
+                dropLat,
+                dropLng
+        );
+    }
+
+
+    @PutMapping("/complete")
+    public Ride completeRide(@RequestParam Long rideId) {
+        return rideService.completeRide(rideId);
+    }
+}

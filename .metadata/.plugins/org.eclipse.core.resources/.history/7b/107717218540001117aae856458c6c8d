@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Cab Booking Smart Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+display:flex;
+height:100vh;
+}
+
+/* LEFT PANEL */
+
+.sidebar{
+width:300px;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+}
+
+.sidebar h2{
+margin-top:0;
+}
+
+.sidebar input{
+width:90%;
+padding:6px;
+margin:5px 0;
+border:none;
+border-radius:5px;
+}
+
+.sidebar button{
+width:95%;
+padding:8px;
+margin-top:8px;
+border:none;
+background:#1565c0;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+
+.sidebar button:hover{
+background:#1e88e5;
+}
+
+/* MAP AREA */
+
+.main{
+flex:1;
+display:flex;
+flex-direction:column;
+}
+
+header{
+background:#0d47a1;
+color:white;
+padding:15px;
+text-align:center;
+font-size:22px;
+}
+
+#map{
+flex:1;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<!-- LEFT PANEL -->
+
+<div class="sidebar">
+
+<h2>🚖 Control Panel</h2>
+
+<h4>Add Driver</h4>
+
+<input id="driverName" placeholder="Driver Name">
+<input id="driverLat" placeholder="Latitude">
+<input id="driverLng" placeholder="Longitude">
+
+<button onclick="addDriver()">Add Driver</button>
+
+
+<h4>Add User</h4>
+
+<input id="userId" placeholder="User ID">
+
+<button onclick="addUser()">Add User</button>
+
+
+<h4>Request Ride</h4>
+
+<input id="rideUserId" placeholder="User ID">
+<input id="pickupLat" placeholder="Pickup Lat">
+<input id="pickupLng" placeholder="Pickup Lng">
+
+<button onclick="requestRide()">Request Ride</button>
+
+</div>
+
+
+<!-- MAP AREA -->
+
+<div class="main">
+
+<header>
+🏍️ Smart Cab Booking Map Dashboard
+</header>
+
+<div id="map"></div>
+
+</div>
+
+
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+
+let map = L.map('map').setView([30.3165,78.0322],13);
+
+
+/* OpenStreetMap tiles */
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+maxZoom:19
+}).addTo(map);
+
+
+/* BIKE ICON */
+
+let bikeIcon = L.icon({
+
+iconUrl:
+'https://cdn-icons-png.flaticon.com/512/744/744465.png',
+
+iconSize:[40,40]
+
+});
+
+
+let marker;
+
+
+/* CLICK MAP TO SELECT PICKUP */
+
+map.on('click',function(e){
+
+let lat=e.latlng.lat;
+let lng=e.latlng.lng;
+
+document.getElementById("pickupLat").value=lat;
+document.getElementById("pickupLng").value=lng;
+
+if(marker){
+map.removeLayer(marker);
+}
+
+marker=L.marker([lat,lng],
+{icon:bikeIcon}).addTo(map);
+
+});
+
+
+/* ADD DRIVER */
+
+function addDriver(){
+
+fetch("/driver/add",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+
+name:driverName.value,
+latitude:driverLat.value,
+longitude:driverLng.value,
+available:true
+
+})
+
+})
+
+.then(()=>alert("Driver Added Successfully"))
+
+}
+
+
+/* ADD USER */
+
+function addUser(){
+
+fetch("/user/add?userId="+userId.value,
+{
+method:"POST"
+})
+
+.then(()=>alert("User Added"))
+
+}
+
+
+/* REQUEST RIDE */
+
+function requestRide(){
+
+fetch(`/ride/request?userId=${rideUserId.value}&lat=${pickupLat.value}&lng=${pickupLng.value}`,
+{
+method:"POST"
+})
+
+.then(res=>res.json())
+
+.then(data=>{
+
+alert(
+"Ride Assigned ✅\n\nDriver ID: "
++data.driverId+
+"\nFare: ₹"+data.fare
+);
+
+});
+
+}
+
+</script>
+
+</body>
+</html>

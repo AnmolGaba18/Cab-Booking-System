@@ -1,0 +1,29 @@
+package cabbooking.controller;
+
+import cabbooking.model.User;
+import cabbooking.repository.UserRepository;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/user")
+public class UserController {
+
+    private final UserRepository userRepository;
+
+    public UserController(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    @PostMapping("/add")
+    public User addUser(
+            @RequestParam Long userId,
+            @RequestParam String name
+    ) {
+
+        User user = new User();
+        user.setId(userId);
+        user.setName(name);
+
+        return userRepository.save(user);
+    }
+}

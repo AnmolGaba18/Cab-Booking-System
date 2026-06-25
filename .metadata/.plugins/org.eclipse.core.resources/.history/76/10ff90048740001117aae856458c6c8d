@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Smart Motorcycle Dispatch Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+display:flex;
+height:100vh;
+}
+
+/* LEFT PANEL */
+
+.sidebar{
+width:300px;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+}
+
+.sidebar h2{
+margin-top:0;
+}
+
+.sidebar input{
+width:95%;
+padding:6px;
+margin:5px 0;
+border:none;
+border-radius:5px;
+}
+
+.sidebar button{
+width:100%;
+padding:8px;
+margin-top:8px;
+border:none;
+background:#1565c0;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+
+.sidebar button:hover{
+background:#1e88e5;
+}
+
+/* MAP AREA */
+
+.main{
+flex:1;
+display:flex;
+flex-direction:column;
+}
+
+header{
+background:#0d47a1;
+color:white;
+padding:15px;
+text-align:center;
+font-size:22px;
+}
+
+#map{
+flex:1;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<!-- LEFT PANEL -->
+
+<div class="sidebar">
+
+<h2>🏍️ Driver Control Panel</h2>
+
+<h4>Add Driver</h4>
+
+<input id="driverName" placeholder="Driver Name">
+<input id="driverLat" placeholder="Latitude">
+<input id="driverLng" placeholder="Longitude">
+
+<button onclick="addDriver()">Add Driver</button>
+
+
+<h4>Add User</h4>
+
+<input id="userId" placeholder="User ID">
+
+<button onclick="addUser()">Add User</button>
+
+
+<h4>Request Ride</h4>
+
+<input id="rideUserId" placeholder="User ID">
+<input id="pickupLat" placeholder="Pickup Latitude">
+<input id="pickupLng" placeholder="Pickup Longitude">
+
+<button onclick="requestRide()">Request Ride</button>
+
+</div>
+
+
+<!-- MAP AREA -->
+
+<div class="main">
+
+<header>
+🚖 Smart Motorcycle Dispatch System
+</header>
+
+<div id="map"></div>
+
+</div>
+
+
+<script>
+
+// INITIALIZE MAP
+
+let map = L.map('map').setView([30.3165,78.0322],13);
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+{
+maxZoom:19
+}).addTo(map);
+
+
+// MOTORCYCLE ICON
+
+let bikeIcon = L.icon({
+iconUrl:'https://cdn-icons-png.flaticon.com/512/744/744465.png',
+iconSize:[45,45]
+});
+
+
+// ASSIGNED DRIVER ICON
+
+let assignedIcon = L.icon({
+iconUrl:'https://cdn-icons-png.flaticon.com/512/854/854878.png',
+iconSize:[55,55]
+});
+
+
+let driverMarkers = {};
+
+
+// LOAD DRIVERS FROM DATABASE
+
+function loadDrivers(){
+
+fetch("/driver/all")
+
+.then(res=>res.json())
+
+.then(drivers=>{
+
+drivers.forEach(driver=>{
+
+let marker = L.marker(
+[driver.latitude,driver.longitude],
+{icon:bikeIcon}
+).addTo(map);
+
+marker.bindPopup("Driver: "+driver.name);
+
+driverMarkers[driver.id] = marker;
+
+});
+
+});
+
+}
+
+
+// CLICK MAP TO SELECT PICKUP LOCATION
+
+map.on('click',function(e){
+
+pickupLat.value=e.latlng.lat;
+pickupLng.value=e.latlng.lng;
+
+});
+
+
+// ADD DRIVER
+
+function addDriver(){
+
+fetch("/driver/add",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+
+name:driverName.value,
+latitude:driverLat.value,
+longitude:driverLng.value,
+available:true
+
+})
+
+})
+.then(()=>{
+
+alert("Driver Added Successfully ✅");
+
+location.reload();
+
+});
+
+}
+
+
+// ADD USER
+
+function addUser(){
+
+fetch("/user/add?userId="+userId.value,
+{
+method:"POST"
+})
+.then(()=>alert("User Added Successfully ✅"));
+
+}
+
+
+// REQUEST RIDE + DRIVER MOVEMENT ANIMATION
+
+function requestRide(){
+
+fetch(`/ride/request?userId=${rideUserId.value}&lat=${pickupLat.value}&lng=${pickupLng.value}`,
+{
+method:"POST"
+})
+
+.then(res=>res.json())
+
+.then(data=>{
+
+alert(
+"Ride Assigned ✅\n\nDriver ID: "
++data.driverId+
+"\nFare: ₹"+data.fare
+);
+
+
+// HIGHLIGHT DRIVER
+
+let assignedMarker = driverMarkers[data.driverId];
+
+if(!assignedMarker) return;
+
+assignedMarker.setIcon(assignedIcon);
+
+
+// START MOVEMENT ANIMATION
+
+let driverLatLng = assignedMarker.getLatLng();
+
+let targetLat = parseFloat(pickupLat.value);
+let targetLng = parseFloat(pickupLng.value);
+
+animateDriver(
+assignedMarker,
+driverLatLng.lat,
+driverLatLng.lng,
+targetLat,
+targetLng
+);
+
+});
+}
+
+
+// DRIVER MOVEMENT SIMULATION
+
+function animateDriver(marker,startLat,startLng,endLat,endLng){
+
+let steps = 50;
+
+let latStep = (endLat - startLat) / steps;
+let lngStep = (endLng - startLng) / steps;
+
+let currentStep = 0;
+
+let interval = setInterval(()=>{
+
+startLat += latStep;
+startLng += lngStep;
+
+marker.setLatLng([startLat,startLng]);
+
+marker.bindPopup("🚖 Driver coming to pickup...").openPopup();
+
+currentStep++;
+
+if(currentStep >= steps){
+
+clearInterval(interval);
+
+marker.bindPopup("✅ Driver arrived at pickup location").openPopup();
+
+}
+
+},100);
+
+}
+
+
+// AUTO LOAD DRIVERS WHEN PAGE OPENS
+
+loadDrivers();
+
+</script>
+
+</body>
+</html>

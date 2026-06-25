@@ -1,0 +1,40 @@
+package cabbooking.service;
+
+import cabbooking.model.Driver;
+import cabbooking.model.Ride;
+import cabbooking.model.RideStatus;
+import cabbooking.repository.DriverRepository;
+import cabbooking.repository.RideRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    private final DriverRepository driverRepository;
+    private final RideRepository rideRepository;
+
+    public RideService(DriverRepository driverRepository,
+                       RideRepository rideRepository) {
+        this.driverRepository = driverRepository;
+        this.rideRepository = rideRepository;
+    }
+
+    public Ride assignDriver(Long userId) {
+
+        List<Driver> drivers = driverRepository.findByAvailableTrue();
+
+        if (drivers.isEmpty()) {
+            return null;
+        }
+
+        Driver driver = drivers.get(0);
+        driver.setAvailable(false);
+        driverRepository.save(driver);
+
+        Ride ride = new Ride(userId, driver.getId(), RideStatus.ASSIGNED);
+
+        return rideRepository.save(ride);
+    }
+}

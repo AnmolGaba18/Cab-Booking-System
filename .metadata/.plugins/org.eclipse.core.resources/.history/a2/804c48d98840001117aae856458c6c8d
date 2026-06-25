@@ -1,0 +1,71 @@
+package cabbooking.service;
+
+import cabbooking.model.*;
+import cabbooking.repository.DriverRepository;
+import cabbooking.repository.RideRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    private final RideRepository rideRepository;
+    private final DriverRepository driverRepository;
+
+    public RideService(RideRepository rideRepository,
+                       DriverRepository driverRepository){
+
+        this.rideRepository = rideRepository;
+        this.driverRepository = driverRepository;
+    }
+
+    public Ride requestRide(Long userId,double lat,double lng){
+
+        Driver driver=findNearestDriver(lat,lng);
+
+        Ride ride=new Ride();
+
+        ride.setUserId(userId);
+        ride.setDriverId(driver.getId());
+
+        ride.setPickupLat(lat);
+        ride.setPickupLng(lng);
+
+        ride.setFare(120);
+
+        ride.setStatus(RideStatus.ASSIGNED);
+
+        driver.setAvailable(false);
+
+        driverRepository.save(driver);
+
+        return rideRepository.save(ride);
+    }
+
+    public Driver findNearestDriver(double lat,double lng){
+
+        List<Driver> drivers=driverRepository.findAll();
+
+        Driver nearest=null;
+
+        double min=Double.MAX_VALUE;
+
+        for(Driver d:drivers){
+
+            if(!d.isAvailable()) continue;
+
+            double dist=Math.sqrt(
+                    Math.pow(lat-d.getLatitude(),2)+
+                    Math.pow(lng-d.getLongitude(),2)
+            );
+
+            if(dist<min){
+                min=dist;
+                nearest=d;
+            }
+        }
+
+        return nearest;
+    }
+}

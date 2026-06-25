@@ -1,0 +1,90 @@
+package cabbooking.service;
+
+import cabbooking.model.Driver;
+import cabbooking.model.Ride;
+import cabbooking.repository.DriverRepository;
+import cabbooking.repository.RideRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    private final DriverRepository driverRepository;
+    private final RideRepository rideRepository;
+
+    public RideService(DriverRepository driverRepository,
+                       RideRepository rideRepository){
+
+        this.driverRepository=driverRepository;
+        this.rideRepository=rideRepository;
+    }
+
+    public Driver findNearestDriver(double lat,double lng){
+
+        List<Driver> drivers=driverRepository.findByAvailableTrue();
+
+        Driver nearest=null;
+        double minDistance=Double.MAX_VALUE;
+
+        for(Driver d:drivers){
+
+            double distance=haversine(lat,lng,d.getLatitude(),d.getLongitude());
+
+            if(distance<minDistance){
+                minDistance=distance;
+                nearest=d;
+            }
+        }
+
+        return nearest;
+    }
+
+    public Ride requestRide(Long userId,double lat,double lng){
+
+        Driver driver=findNearestDriver(lat,lng);
+
+        Ride ride=new Ride();
+
+        ride.setUserId(userId);
+        ride.setDriverId(driver.getId());
+        ride.setPickupLatitude(lat);
+        ride.setPickupLongitude(lng);
+
+        double distance=haversine(lat,lng,
+                driver.getLatitude(),
+                driver.getLongitude());
+
+        double surge=distance>5?1.2:1;
+
+        double fare=(40+(distance*12))*surge;
+
+        ride.setFare(fare);
+
+        double eta=(distance/30)*60;
+
+        ride.setEta(eta);
+
+        ride.setStatus("ASSIGNED");
+
+        return rideRepository.save(ride);
+    }
+
+    private double haversine(double lat1,double lon1,double lat2,double lon2){
+
+        final int R=6371;
+
+        double dLat=Math.toRadians(lat2-lat1);
+        double dLon=Math.toRadians(lon2-lon1);
+
+        double a=Math.sin(dLat/2)*Math.sin(dLat/2)
+                +Math.cos(Math.toRadians(lat1))
+                *Math.cos(Math.toRadians(lat2))
+                *Math.sin(dLon/2)*Math.sin(dLon/2);
+
+        double c=2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+
+        return R*c;
+    }
+}

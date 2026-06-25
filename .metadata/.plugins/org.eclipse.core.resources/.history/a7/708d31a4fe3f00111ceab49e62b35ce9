@@ -1,0 +1,7 @@
+@GetMapping("/nearest-driver")
+public Driver getNearestDriver(
+        @RequestParam double lat,
+        @RequestParam double lng) {
+
+    return rideService.findNearestDriver(lat, lng);
+}

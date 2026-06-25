@@ -1,0 +1,53 @@
+package cabbooking.service;
+
+import cabbooking.model.Driver;
+import cabbooking.repository.DriverRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    private final DriverRepository driverRepository;
+
+    public RideService(DriverRepository driverRepository) {
+        this.driverRepository = driverRepository;
+    }
+
+    public Driver findNearestDriver(double userLat, double userLng) {
+
+        List<Driver> drivers = driverRepository.findAll();
+
+        Driver nearestDriver = null;
+        double minDistance = Double.MAX_VALUE;
+
+        for (Driver driver : drivers) {
+
+            if (!driver.isAvailable()) continue;
+
+            double distance = calculateDistance(
+                    userLat, userLng,
+                    driver.getLatitude(),
+                    driver.getLongitude()
+            );
+
+            if (distance < minDistance) {
+                minDistance = distance;
+                nearestDriver = driver;
+            }
+        }
+
+        return nearestDriver;
+    }
+
+    private double calculateDistance(
+            double lat1, double lon1,
+            double lat2, double lon2) {
+
+        return Math.sqrt(
+                Math.pow(lat1 - lat2, 2)
+                        + Math.pow(lon1 - lon2, 2)
+        );
+    }
+}

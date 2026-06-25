@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Smart Dispatch Dashboard</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+
+body{
+margin:0;
+font-family:Segoe UI;
+display:flex;
+height:100vh;
+}
+
+.sidebar{
+width:320px;
+background:#0d47a1;
+color:white;
+padding:20px;
+overflow:auto;
+}
+
+input,select{
+width:95%;
+padding:7px;
+margin:6px 0;
+border:none;
+border-radius:6px;
+}
+
+button{
+width:100%;
+padding:9px;
+margin-top:8px;
+border:none;
+background:#1565c0;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+
+button:hover{
+background:#1e88e5;
+}
+
+.section{
+display:none;
+}
+
+.card{
+background:white;
+color:black;
+padding:10px;
+border-radius:10px;
+margin-top:15px;
+}
+
+.main{
+flex:1;
+display:flex;
+flex-direction:column;
+}
+
+header{
+background:#0d47a1;
+color:white;
+padding:15px;
+text-align:center;
+font-size:22px;
+}
+
+#map{
+flex:1;
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+font-size:13px;
+}
+
+td,th{
+border:1px solid #ccc;
+padding:5px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+
+<div class="sidebar">
+
+<h2>Dispatch Panel</h2>
+
+<select onchange="switchMode()" id="modeSelect">
+
+<option value="">Select Mode</option>
+<option value="driver">Driver</option>
+<option value="user">User</option>
+<option value="ride">Ride</option>
+
+</select>
+
+
+<!-- DRIVER SECTION -->
+
+<div id="driverSection" class="section">
+
+<h3>Add Driver</h3>
+
+<input id="driverName" placeholder="Driver Name">
+<input id="driverLat" placeholder="Latitude">
+<input id="driverLng" placeholder="Longitude">
+
+<button onclick="enableDriverSelection()">Pick Location</button>
+<button onclick="addDriver()">Add Driver</button>
+
+</div>
+
+
+<!-- USER SECTION -->
+
+<div id="userSection" class="section">
+
+<h3>Add User</h3>
+
+<input id="userId" placeholder="User ID">
+
+<button onclick="addUser()">Add User</button>
+
+</div>
+
+
+<!-- RIDE SECTION -->
+
+<div id="rideSection" class="section">
+
+<h3>Request Ride</h3>
+
+<input id="rideUserId" placeholder="User ID">
+<input id="pickupLat" placeholder="Pickup Latitude">
+<input id="pickupLng" placeholder="Pickup Longitude">
+
+<button onclick="enablePickupSelection()">Pick Pickup Location</button>
+<button onclick="findNearestDriver()">Find Nearest Driver</button>
+<button onclick="requestRide()">Request Ride</button>
+
+</div>
+
+
+<div class="card">
+
+<b>Ride History</b>
+
+<table>
+
+<thead>
+
+<tr>
+<th>ID</th>
+<th>User</th>
+<th>Driver</th>
+<th>Status</th>
+<th>Fare</th>
+</tr>
+
+</thead>
+
+<tbody id="rideHistoryTable"></tbody>
+
+</table>
+
+</div>
+
+
+</div>
+
+
+<div class="main">
+
+<header>
+Smart Dispatch System
+</header>
+
+<div id="map"></div>
+
+</div>
+
+
+<script>
+
+
+let map = L.map('map').setView([30.3165,78.0322],13);
+
+L.tileLayer(
+'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+).addTo(map);
+
+
+let carIcon = L.icon({
+iconUrl: "https://cdn-icons-png.flaticon.com/512/3202/3202926.png",
+iconSize: [42,42],
+iconAnchor: [21,21],
+popupAnchor: [0,-20]
+});
+
+let userIcon=L.icon({
+iconUrl:'https://cdn-icons-png.flaticon.com/512/684/684908.png',
+iconSize:[40,40]
+});
+
+
+let driverMarkers={};
+
+let selectingDriver=false;
+let selectingPickup=false;
+
+
+
+// MODE SWITCHER
+
+function switchMode(){
+
+driverSection.style.display="none";
+userSection.style.display="none";
+rideSection.style.display="none";
+
+let mode=modeSelect.value;
+
+if(mode==="driver") driverSection.style.display="block";
+if(mode==="user") userSection.style.display="block";
+if(mode==="ride") rideSection.style.display="block";
+
+}
+
+
+
+// MAP CLICK HANDLER
+
+map.on('click',function(e){
+
+if(selectingDriver){
+
+driverLat.value=e.latlng.lat;
+driverLng.value=e.latlng.lng;
+
+selectingDriver=false;
+
+}
+
+else if(selectingPickup){
+
+pickupLat.value=e.latlng.lat;
+pickupLng.value=e.latlng.lng;
+
+selectingPickup=false;
+
+}
+
+});
+
+
+
+function enableDriverSelection(){
+
+selectingDriver=true;
+selectingPickup=false;
+
+}
+
+
+
+function enablePickupSelection(){
+
+selectingPickup=true;
+selectingDriver=false;
+
+}
+
+
+
+// LOAD DRIVERS
+
+function loadDrivers(){
+
+fetch("/driver/all")
+
+.then(res=>res.json())
+
+.then(drivers=>{
+
+drivers.forEach(driver=>{
+
+let marker=L.marker(
+[driver.latitude,driver.longitude],
+{icon:carIcon}
+).addTo(map);
+
+marker.bindPopup("Driver: "+driver.name);
+
+driverMarkers[driver.id]=marker;
+
+});
+
+});
+
+}
+
+
+
+// ADD DRIVER
+
+function addDriver(){
+
+fetch("/driver/add",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({
+
+name:driverName.value,
+latitude:driverLat.value,
+longitude:driverLng.value,
+available:true
+
+})
+
+})
+
+.then(()=>{
+
+alert("Driver Added");
+
+location.reload();
+
+});
+
+}
+
+
+
+// ADD USER
+
+function addUser(){
+
+fetch("/user/add?userId="+userId.value,{
+method:"POST"
+})
+
+.then(()=>alert("User Added"));
+
+}
+
+
+
+// FIND NEAREST DRIVER
+
+function findNearestDriver(){
+
+fetch(`/ride/nearest-driver?lat=${pickupLat.value}&lng=${pickupLng.value}`)
+
+.then(res=>res.json())
+
+.then(driver=>{
+
+let marker=driverMarkers[driver.id];
+
+marker.bindPopup("Nearest Driver: "+driver.name).openPopup();
+
+map.setView([driver.latitude,driver.longitude],14);
+
+});
+
+}
+
+
+
+// REQUEST RIDE
+
+function requestRide(){
+
+fetch(`/ride/request?userId=${rideUserId.value}&lat=${pickupLat.value}&lng=${pickupLng.value}`,{
+method:"POST"
+})
+
+.then(res=>res.json())
+
+.then(data=>{
+
+alert("Ride Assigned | Fare ₹"+data.fare);
+
+loadRideHistory();
+
+});
+
+}
+
+
+
+// LOAD RIDE HISTORY
+
+function loadRideHistory(){
+
+fetch("/ride/all")
+
+.then(res=>res.json())
+
+.then(rides=>{
+
+rideHistoryTable.innerHTML="";
+
+rides.forEach(r=>{
+
+rideHistoryTable.innerHTML+=`
+
+<tr>
+
+<td>${r.id}</td>
+<td>${r.userId}</td>
+<td>${r.driverId}</td>
+<td>${r.status}</td>
+<td>₹${r.fare}</td>
+
+</tr>
+
+`;
+
+});
+
+});
+
+}
+
+
+
+loadDrivers();
+loadRideHistory();
+
+
+</script>
+
+</body>
+</html>

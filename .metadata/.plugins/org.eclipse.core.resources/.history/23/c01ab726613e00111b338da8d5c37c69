@@ -1,0 +1,109 @@
+package cabbooking.service;
+
+import cabbooking.model.*;
+import cabbooking.repository.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    @Autowired
+    private DriverRepository driverRepository;
+
+    @Autowired
+    private RideRepository rideRepository;
+
+    @Autowired
+    private UserRepository userRepository;
+
+
+    public Ride requestRide(Long userId,
+                            double pickupLat,
+                            double pickupLng,
+                            double dropLat,
+                            double dropLng) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        List<Driver> availableDrivers = driverRepository.findByAvailableTrue();
+
+        if (availableDrivers.isEmpty()) {
+            throw new RuntimeException("No drivers available");
+        }
+
+        Driver nearestDriver = findNearestDriver(availableDrivers, pickupLat, pickupLng);
+
+        nearestDriver.setAvailable(false);
+        driverRepository.save(nearestDriver);
+
+        Ride ride = new Ride(
+                pickupLat,
+                pickupLng,
+                dropLat,
+                dropLng,
+                RideStatus.REQUESTED,
+                nearestDriver,
+                user
+        );
+
+        return rideRepository.save(ride);
+    }
+
+
+    private Driver findNearestDriver(List<Driver> drivers,
+                                     double userLat,
+                                     double userLng) {
+
+        Driver nearest = null;
+        double minDistance = Double.MAX_VALUE;
+
+        for (Driver driver : drivers) {
+
+            double distance = calculateDistance(
+                    userLat,
+                    userLng,
+                    driver.getLatitude(),
+                    driver.getLongitude()
+            );
+
+            if (distance < minDistance) {
+                minDistance = distance;
+                nearest = driver;
+            }
+        }
+
+        return nearest;
+    }
+
+
+    private double calculateDistance(double lat1,
+                                     double lon1,
+                                     double lat2,
+                                     double lon2) {
+
+        return Math.sqrt(
+                Math.pow(lat1 - lat2, 2) +
+                Math.pow(lon1 - lon2, 2)
+        );
+    }
+
+
+    public Ride completeRide(Long rideId) {
+
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new RuntimeException("Ride not found"));
+
+        ride.setStatus(RideStatus.COMPLETED);
+
+        Driver driver = ride.getDriver();
+        driver.setAvailable(true);
+
+        driverRepository.save(driver);
+
+        return rideRepository.save(ride);
+    }
+}

@@ -1,0 +1,119 @@
+package cabbooking.service;
+
+import cabbooking.model.Driver;
+import cabbooking.model.Ride;
+import cabbooking.repository.DriverRepository;
+import cabbooking.repository.RideRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+
+@Service
+public class RideService {
+
+    private final DriverRepository driverRepository;
+    private final RideRepository rideRepository;
+
+    public RideService(
+            DriverRepository driverRepository,
+            RideRepository rideRepository) {
+
+        this.driverRepository = driverRepository;
+        this.rideRepository = rideRepository;
+    }
+
+
+    // REQUEST RIDE + AUTO ASSIGN CLOSEST DRIVER
+
+    public Ride requestRide(Long userId, double lat, double lng) {
+
+        Driver nearestDriver = findNearestDriver(lat, lng);
+
+        if (nearestDriver == null) {
+            throw new RuntimeException("No available drivers found");
+        }
+
+        nearestDriver.setAvailable(false);
+        driverRepository.save(nearestDriver);
+
+        Ride ride = new Ride();
+
+        ride.setUserId(userId);
+        ride.setPickupLatitude(lat);
+        ride.setPickupLongitude(lng);
+        ride.setDriverId(nearestDriver.getId());
+        ride.setStatus("ASSIGNED");
+
+        double fare = calculateFare(
+                lat,
+                lng,
+                nearestDriver.getLatitude(),
+                nearestDriver.getLongitude()
+        );
+
+        ride.setFare(fare);
+
+        return rideRepository.save(ride);
+    }
+
+
+    // FIND CLOSEST DRIVER
+
+    public Driver findNearestDriver(double lat, double lng) {
+
+        List<Driver> drivers =
+                driverRepository.findByAvailableTrue();
+
+        Driver nearestDriver = null;
+
+        double minDistance = Double.MAX_VALUE;
+
+        for (Driver driver : drivers) {
+
+            double distance = calculateDistance(
+                    lat,
+                    lng,
+                    driver.getLatitude(),
+                    driver.getLongitude()
+            );
+
+            if (distance < minDistance) {
+
+                minDistance = distance;
+                nearestDriver = driver;
+            }
+        }
+
+        return nearestDriver;
+    }
+
+
+    // DISTANCE FORMULA
+
+    private double calculateDistance(
+            double lat1,
+            double lng1,
+            double lat2,
+            double lng2) {
+
+        double latDiff = lat2 - lat1;
+        double lngDiff = lng2 - lng1;
+
+        return Math.sqrt(latDiff * latDiff + lngDiff * lngDiff);
+    }
+
+
+    // SIMPLE FARE CALCULATION
+
+    private double calculateFare(
+            double lat1,
+            double lng1,
+            double lat2,
+            double lng2) {
+
+        double distance =
+                calculateDistance(lat1, lng1, lat2, lng2);
+
+        return distance * 100;
+    }
+}

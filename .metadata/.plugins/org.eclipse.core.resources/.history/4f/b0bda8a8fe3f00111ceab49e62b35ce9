@@ -1,0 +1,50 @@
+package cabbooking.controller;
+
+import cabbooking.model.Driver;
+import cabbooking.repository.DriverRepository;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/drivers")
+public class DriverController {
+
+    private final DriverRepository driverRepository;
+
+    public DriverController(DriverRepository driverRepository) {
+        this.driverRepository = driverRepository;
+    }
+
+    @PostMapping("/add")
+    public Driver addDriver(@RequestBody Driver driver) {
+        return driverRepository.save(driver);
+    }
+
+    @GetMapping("/all")
+    public List<Driver> getAllDrivers() {
+        return driverRepository.findAll();
+    }
+
+    @PutMapping("/update/{id}")
+    public Driver updateDriver(@PathVariable Long id,
+                               @RequestBody Driver updatedDriver) {
+
+        Driver driver = driverRepository.findById(id).orElse(null);
+
+        if (driver == null) return null;
+
+        driver.setName(updatedDriver.getName());
+        driver.setLatitude(updatedDriver.getLatitude());
+        driver.setLongitude(updatedDriver.getLongitude());
+        driver.setAvailable(updatedDriver.isAvailable());
+
+        return driverRepository.save(driver);
+    }
+
+    @DeleteMapping("/delete/{id}")
+    public String deleteDriver(@PathVariable Long id) {
+        driverRepository.deleteById(id);
+        return "Driver deleted successfully";
+    }
+}
